@@ -122,13 +122,29 @@ def match_str(
 
     # comparisons
     if location == "begin":
-        return answer, v.startswith(t)
+        return answer, v.startswith(t) and not _splits_word(v, len(t))
     elif location == "end":
-        return answer, v.endswith(t)
+        return answer, v.endswith(t) and not _splits_word(v, len(v) - len(t))
     elif location == "exact":
         return answer, v == t
     else:
         return answer, t in v
+
+
+def _is_cased_letter(ch: str) -> bool:
+    return ch.isalpha() and ch.lower() != ch.upper()
+
+
+def _splits_word(text: str, index: int) -> bool:
+    """Whether a match edge at `index` falls between two letters of one word.
+
+    Without this check "invalid" ends with (and so matches) a target of
+    "valid". Only cased letters count, so scripts written without spaces
+    between words ("答案是巴黎" against "巴黎") still match.
+    """
+    if index <= 0 or index >= len(text):
+        return False
+    return _is_cased_letter(text[index - 1]) and _is_cased_letter(text[index])
 
 
 # Sentence/enclosing punctuation only, including the full-width forms of

@@ -15,9 +15,14 @@ def match(
     """Scorer which matches text or a number.
 
     Args:
-       location: Location to match at. "any" matches anywhere in the
-          output; "exact" requires the output be exactly
-          equal to the target (module whitespace, etc.)
+       location: Location to match at. "begin" and "end" match at the
+          start or end of the output; with `numeric=False` the match may
+          not start or end inside a word, so a target of "valid" does not
+          match an output ending in "invalid". Only letters with upper and
+          lower case forms count as word characters, so text in scripts
+          written without spaces (such as Chinese) still matches. "any"
+          matches anywhere in the output; "exact" requires the output be
+          exactly equal to the target (module whitespace, etc.)
        ignore_case: Do case insensitive comparison.
        numeric: Is this a numeric match? When True, currency symbols
           (`$`, `€`, `£`), thousands separators (`,`), and formatting

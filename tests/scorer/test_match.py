@@ -721,3 +721,48 @@ async def test_numeric_near_miss_scores_incorrect_with_unchanged_answer() -> Non
     assert result is not None
     assert result.text == INCORRECT
     assert result.answer == "1.875e+05"
+
+
+# match() at begin/end must not match part of a word: "invalid" ends with "valid" (#7612)
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "model_output,target,location,expected",
+    [
+        ("invalid", "valid", "end", INCORRECT),
+        ("So the answer is invalid.", "valid", "end", INCORRECT),
+        ("So the answer is INVALID", "valid", "end", INCORRECT),
+        ("unsafe", "safe", "end", INCORRECT),
+        ("incorrect", "correct", "end", INCORRECT),
+        ("validity is unclear", "valid", "begin", INCORRECT),
+        ("valid", "valid", "end", CORRECT),
+        ("So the answer is valid.", "valid", "end", CORRECT),
+        ("So the answer is invalid.", "invalid", "end", CORRECT),
+        ("The answer is (B)", "B", "end", CORRECT),
+        ("ANSWER:B", "B", "end", CORRECT),
+        ("Option 3B", "B", "end", CORRECT),
+        ("valid, since both premises hold", "valid", "begin", CORRECT),
+        ("café", "café", "end", CORRECT),
+        ("décafé", "café", "end", INCORRECT),
+        ("答案是巴黎", "巴黎", "end", CORRECT),
+        ("巴黎是答案", "巴黎", "begin", CORRECT),
+        # "any" keeps its substring behavior
+        ("the argument is invalid", "valid", "any", CORRECT),
+    ],
+)
+async def test_match_text_word_boundary(
+    model_output: str,
+    target: str,
+    location: Literal["begin", "end", "any", "exact"],
+    expected: str,
+) -> None:
+    scorer = match(location=location)
+    state = simple_task_state(model_output=model_output)
+    result = await scorer(state, Target([target]))
+
+    assert result is not None
+    assert result.text == expected
+
+
+def test_match_text_word_boundary_case_sensitive() -> None:
+    assert not match_str("Invalid", "valid", location="end", ignore_case=False)[1]
+    assert match_str("Is valid", "valid", location="end", ignore_case=False)[1]
