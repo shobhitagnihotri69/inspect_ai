@@ -12,7 +12,7 @@ import uuid
 from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, BinaryIO, Literal, NamedTuple, cast
+from typing import Any, BinaryIO, Literal, NamedTuple, cast, get_args
 from unittest.mock import patch
 from zipfile import ZipFile
 
@@ -35,6 +35,7 @@ from inspect_ai._util.constants import get_deserializing_context
 from inspect_ai._util.content import ContentDocument
 from inspect_ai._util.file import FileInfo, filesystem, local_path
 from inspect_ai.dataset import Sample
+from inspect_ai.event import Event
 from inspect_ai.event._info import InfoEvent
 from inspect_ai.event._model import ModelEvent
 from inspect_ai.event._sample_init import SampleInitEvent
@@ -2114,6 +2115,8 @@ def test_non_finite_serialization_configured_on_all_wire_roots() -> None:
         Manifest,
         IntermediateScoring,
     ]
+    # the sample buffer writes each event as its own JSON root
+    wire_roots.extend(get_args(Event))
     for model in wire_roots:
         assert model.model_config.get("ser_json_inf_nan") == "constants", model.__name__
 

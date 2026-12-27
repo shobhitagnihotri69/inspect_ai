@@ -36,7 +36,14 @@ from pydantic import ValidationError
 from test_helpers.log_strategies import MAX_JSON_DEPTH, eval_samples
 
 from inspect_ai._util.hash import content_key
-from inspect_ai.event import Event, InfoEvent, ModelEvent, SubtaskEvent
+from inspect_ai.dataset import Sample
+from inspect_ai.event import (
+    Event,
+    InfoEvent,
+    ModelEvent,
+    SampleInitEvent,
+    SubtaskEvent,
+)
 from inspect_ai.log import EvalSample
 from inspect_ai.log._condense import (
     ATTACHMENT_PROTOCOL,
@@ -507,13 +514,6 @@ def test_document_with_empty_filename_reads_back_as_written(
     _write_then_read(written, expected, os.fspath(tmp_path / f"log.{log_format}"))
 
 
-@_known_bug(
-    "the sample buffer writes each event as the JSON root, and event models do "
-    "not set ser_json_inf_nan, so NaN in a field typed Any (subtask input and "
-    "result, tool call arguments) becomes null",
-    AssertionError,
-    r"^result read back as None\n",
-)
 def test_sample_buffer_keeps_non_finite_floats(tmp_path: Path) -> None:
     event = SubtaskEvent(name="subtask", input={}, result=math.nan)
     buffer = SampleBufferDatabase(str(tmp_path / "log.eval"), db_dir=tmp_path)
@@ -527,6 +527,27 @@ def test_sample_buffer_keeps_non_finite_floats(tmp_path: Path) -> None:
     assert isinstance(read_back.result, float) and math.isnan(read_back.result), (
         f"result read back as {read_back.result!r}"
     )
+
+
+def test_sample_buffer_keeps_non_finite_sample_metadata(tmp_path: Path) -> None:
+    # e.g. an empty CSV cell read through pandas
+    metadata = {"nan": math.nan, "inf": math.inf, "-inf": -math.inf}
+    event = SampleInitEvent(
+        sample=Sample(input="input", target="t", metadata=metadata), state={}
+    )
+    buffer = SampleBufferDatabase(str(tmp_path / "log.eval"), db_dir=tmp_path)
+    buffer.start_sample(EvalSampleSummary(id=1, epoch=1, input="input", target="t"))
+    buffer.log_events([SampleEvent(id=1, epoch=1, event=event)])
+
+    data = buffer.get_sample_data(1, 1)
+    assert data is not None
+    [read_back] = reconstruct_events(data)
+    assert isinstance(read_back, SampleInitEvent)
+    read_metadata = read_back.sample.metadata
+    assert read_metadata is not None
+    assert math.isnan(read_metadata["nan"])
+    assert read_metadata["inf"] == math.inf
+    assert read_metadata["-inf"] == -math.inf
 
 
 _LONG_TEXT = "x" * 150

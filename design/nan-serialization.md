@@ -38,7 +38,7 @@ serialization root for score-bearing data must therefore repeat the config:
 | `EvalSampleSummary` | `summaries.json` and journal summaries |
 | `EvalSampleReductions` | `reductions.json` |
 | `EvalLog` | `header.json`; entire `.json`-format logs |
-| `ScoreEvent`, `ScoreEditEvent` | realtime buffer db event rows |
+| Every event (`BaseEvent`) | realtime buffer db event rows |
 | `Samples`, `SampleData`, `Manifest` | buffer filestore sync, view server responses |
 | `Score`, `ScoreEdit` | direct dumps (defensive; unit-level consistency) |
 | `IntermediateScoring` | `store_jsonable()` dumps `HumanAgentState.scorings` entries directly |
