@@ -62,6 +62,21 @@ def module_max_version_error(feature: str, package: str, max_version: str) -> Ex
 
 
 def exception_message(ex: BaseException) -> str:
+    """Message for an exception, as recorded in logs and shown to users.
+
+    A tenacity `RetryError` (raised when retries run out) is reported by the
+    error of its last attempt: its own repr names only a `Future`, not what
+    the provider returned.
+    """
+    from tenacity import RetryError
+
+    if isinstance(ex, RetryError):
+        cause = ex.__cause__
+        last_attempt = ex.last_attempt
+        if cause is None and last_attempt is not None and last_attempt.done():
+            cause = last_attempt.exception()
+        if cause is not None:
+            return exception_message(cause)
     return getattr(ex, "message", repr(ex))
 
 
