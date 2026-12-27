@@ -1254,12 +1254,16 @@ class ChatCompletionStreamReceipt:
     model: str | None = None
     """The last model a chunk named: the model that served the request."""
 
+    usage_zeroed: bool = False
+    """Whether the last chunk that carried usage reported zero after an earlier chunk reported usage."""
+
     def record(self, chunk: ChatCompletionChunk) -> None:
         """Record a chunk's output, usage and model.
 
-        Raises:
-            ValueError: If the chunk reports zero usage after an earlier chunk
-                reported usage (an unsupported sequence).
+        A chunk that reports zero usage after an earlier chunk reported usage
+        is not recorded as the usage: some servers (Cloudflare) send a zero in
+        the middle of a stream and the real total in a later chunk. Whether
+        the stream ended on such a zero is checked by `check_final_usage()`.
         """
         if chunk.model:
             self.model = chunk.model
@@ -1267,14 +1271,26 @@ class ChatCompletionStreamReceipt:
             if usage_reported(model_usage_from_openai(self.usage)) and not (
                 usage_reported(model_usage_from_openai(chunk.usage))
             ):
-                raise ValueError(
-                    f"A Chat Completions stream from '{chunk.model}' reported "
-                    "usage and then reported zero usage. Inspect does not "
-                    "support streams whose usage goes back to zero."
-                )
-            self.usage = chunk.usage
+                self.usage_zeroed = True
+            else:
+                self.usage = chunk.usage
+                self.usage_zeroed = False
         if not self.output and _chunk_has_output(chunk):
             self.output = True
+
+    def check_final_usage(self) -> None:
+        """Check the usage a finished stream ended on.
+
+        Raises:
+            ValueError: If the stream's last usage was zero after an earlier
+                chunk reported usage (an unsupported sequence).
+        """
+        if self.usage_zeroed:
+            raise ValueError(
+                f"A Chat Completions stream from '{self.model}' reported "
+                "usage and then reported zero usage. Inspect does not "
+                "support streams whose usage goes back to zero."
+            )
 
     def settle(self, output: ModelOutput | Exception) -> None:
         """Settle an output converted from an error that ended this request (see `settle_converted_error()`).
@@ -1403,6 +1419,7 @@ async def openai_chat_completion_stream_final(
         state.handle_chunk(chunk)
         receipt.record(chunk)
         await _report_chat_completion_chunk(chunk, tool_calls)
+    receipt.check_final_usage()
     if not saw_chunk:
         # get_final_completion() would fail on a bare assert; raise a
         # descriptive, retryable error instead (misbehaving server: 200 with
